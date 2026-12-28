@@ -1,22 +1,62 @@
-# Voice AI agent (simple version)
+# Voice AI Agent for Repair Visits
 
-Calls customers about tomorrow's repair visit, collects details in Hindi or English, and builds the technician schedule. The phone is a text simulation. All data is mock data.
+An AI agent system for a home appliance repair service. It calls customers about tomorrow's visit, collects details in Hindi or English, and builds the technician schedule. Unsafe or unclear cases go to a human.
 
-![Flow](flow.png)
+The phone is a text simulation and all data is mock data: 10 visits, 3 technicians and 4 customers on a waiting list.
 
-| File | What it does |
+**Main idea:** the LLM understands language. Python and SQL make the decisions.
+
+## Links
+
+| Item | Link |
 |---|---|
-| `agents.py` | The 3 agents: calling, detail, decision |
-| `graph.py` | Connects the agents with LangGraph |
-| `llm.py` | Reads replies into JSON, answers questions with ChromaDB (RAG) |
+| Demo video (3 minutes) | ADD LINK |
+| LangSmith trace: success | ADD LINK |
+| LangSmith trace: failed | ADD LINK |
+| Results of the 8 test cases | [results.md](results.md) |
+| Integration design | [integration.md](integration.md) |
+| Fine-tuning samples | [finetune.jsonl](finetune.jsonl) |
+
+## How it works
+
+![Flow diagram](flow.png)
+
+1. **Calling agent** plays the menu: press 1 to confirm, 2 to cancel, 3 to reschedule. It saves every response, including no answer and wrong key, and tries up to 3 times.
+2. **Detail agent** asks for the appliance problem, a landmark and a time slot. The LLM turns each reply into JSON. Customer questions are answered from the FAQ.
+3. **Human handoff** marks urgent, unclear and unreachable cases for a person.
+4. **Decision agent** runs after the last call. It fills free slots from the waiting list and writes the final schedule, with a one-line reason for each visit.
+
+## Tools
+
+| Tool | Used for |
+|---|---|
+| LangGraph | Connects the agents with state and conditional routing |
+| LangChain + Gemini | Prompts, model calls and structured output |
+| ChromaDB | RAG search over the FAQ and price list |
+| PostgreSQL | Customers, visits, technicians, waiting list, responses, schedule |
+| MongoDB | Transcripts, extracted details and decisions |
+| LangSmith | Traces of every run |
+
+## Files
+
+| File | Job |
+|---|---|
+| `main.py` | Runs all 10 calls, or one call that you answer |
+| `graph.py` | LangGraph flow and routing |
+| `agents.py` | The three agents |
+| `llm.py` | Reads replies into JSON and answers questions (RAG) |
 | `db.py` | PostgreSQL and MongoDB |
-| `phone.py` | The pretend phone |
-| `setup.sql` | Tables and mock data |
-| `main.py`, `test_cases.py` | Run the demo, run the 8 cases |
+| `phone.py` | Simulated phone |
+| `setup.sql` | Table schema and mock data |
+| `schedule_query.sql` | Tomorrow's schedule by technician |
+| `faq.txt` | FAQ and price list |
+| `test_cases.py` | Runs the 8 test cases and writes `results.md` |
 
-## Step 1. Install Python packages
+## Setup
 
-Open a terminal in this folder.
+You need Python 3.12 or newer, PostgreSQL, MongoDB and a Gemini API key.
+
+**1. Install the packages**
 
 ```bash
 python -m venv venv
@@ -24,72 +64,150 @@ venv\Scripts\activate          # Mac/Linux: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Step 2. PostgreSQL (the SQL database)
+**2. Prepare the databases**
 
-1. Download PostgreSQL from postgresql.org/download and install it. Keep port **5432**. **Write down the password you choose.** Keep pgAdmin ticked.
-2. Open **pgAdmin**. Click **Servers > PostgreSQL** and type the password.
-3. Right-click **Databases > Create > Database**. Name it `repairs`. Click **Save**.
-4. That is all. `setup.sql` makes the tables for you each time you run the project.
+- PostgreSQL: create an empty database named `repairs`. The tables are made automatically.
+- MongoDB: start the server. The database is made on the first run.
 
-To look inside: in pgAdmin click `repairs`, open **Tools > Query Tool**, paste `schedule_query.sql`, press **F5**.
-
-How the code uses it: `db.py` connects with `psycopg.connect(DATABASE_URL)`, then runs SQL with `sql.execute("SELECT ...", [values])`. The `%s` marks are filled with the values safely.
-
-## Step 3. MongoDB
-
-1. Download **MongoDB Community Server** from mongodb.com and install it as a service. Tick **Compass**.
-2. Open Compass and connect to `mongodb://localhost:27017`.
-3. The `repairs` database appears after your first run.
-
-To find cases sent to a human: in Compass open `repairs > calls` and type this filter: `{ "sent_to_human": true }`
-
-## Step 4. The .env file
-
-`.env` holds your keys and passwords, so they are not in the code.
-
-1. Copy the example: `copy .env.example .env` (Mac/Linux: `cp .env.example .env`)
-2. Open `.env` and fill it in:
-
-| Line | Where to get it |
-|---|---|
-| `GOOGLE_API_KEY` | aistudio.google.com > Get API key |
-| `DATABASE_URL` | Replace `your-password` with your PostgreSQL password |
-| `MONGO_URL` | Leave as it is |
-| `LANGSMITH_API_KEY` | smith.langchain.com > Settings > API Keys. Then set `LANGSMITH_TRACING=true` |
-
-Rules: no spaces around `=`, no quotes, and the name must be exactly `.env` (not `.env.txt`). If your password has `@`, write `%40` instead.
-
-How the code uses it: `load_dotenv()` reads the file, then `os.environ["DATABASE_URL"]` gives the value. `.gitignore` keeps `.env` off GitHub.
-
-## Step 5. Run
+**3. Create the `.env` file**
 
 ```bash
-python db.py           # checks both databases, prints OK twice
-python main.py 1       # you play the customer
-python main.py         # all 10 calls
-python test_cases.py   # 8 test cases, writes results.md
+copy .env.example .env         # Mac/Linux: cp .env.example .env
 ```
 
-## Step 6. Two LangSmith traces
-
-1. **Success:** run `python main.py`. Open `all-10-calls` in LangSmith and click **Share**.
-2. **Failed:** in `.env` set `MODEL=google_genai:wrong-model`. Run `python main.py 1`, press 1, say "Fridge is not cooling". The model step fails (red) and the case goes to a human. Share it, then put the right model back.
-
-## If something breaks
-
-| Error | Fix |
+| Setting | Value |
 |---|---|
-| `KeyError: 'DATABASE_URL'` | `.env` is missing or has the wrong name |
-| `password authentication failed` | Wrong password in `DATABASE_URL` |
-| `database "repairs" does not exist` | Do step 2.3 |
-| `connection refused` | PostgreSQL is not running. Start it in Windows **Services** |
-| `ServerSelectionTimeoutError` | MongoDB is not running. Start it in **Services** |
-| `API key not valid` | Check `GOOGLE_API_KEY` |
-| `429` | Free limit reached. Wait a minute and run again |
+| `GOOGLE_API_KEY` | Key from https://aistudio.google.com/apikey |
+| `MODEL` | `google_genai:gemini-3.8-flash` |
+| `DATABASE_URL` | `postgresql://postgres:PASSWORD@localhost:5432/repairs` |
+| `MONGO_URL` | `mongodb://localhost:27017` |
+| `LANGSMITH_TRACING` | `true` to record traces |
+| `LANGSMITH_API_KEY` | Key from https://smith.langchain.com |
+| `LANGSMITH_PROJECT` | `voice-agent` |
 
-## Why two databases
+`.env` is in `.gitignore`, so keys are never uploaded.
 
-- **PostgreSQL:** customers, visits, technicians, waiting list, responses, schedule. These are linked and must be exact. A unique index stops the same technician slot being booked twice.
-- **MongoDB:** transcripts, extracted JSON, decisions. Every call has a different shape and is read as one document.
+## Run
 
-ChromaDB stores the FAQ as vectors, so we can search it by meaning.
+```bash
+python db.py           # check both databases
+python main.py         # all 10 calls, then the schedule
+python main.py 1       # you play the customer of visit 1
+python test_cases.py   # the 8 test cases
+```
+
+Each command first resets the databases to the mock data.
+
+## Test cases
+
+| # | Customer | What the system does |
+|---|---|---|
+| 1 | Presses 7 | Says the key is not valid and repeats the menu. Human after 3 tries |
+| 2 | Does not answer | Calls 3 times and saves each try. Human, slot is kept |
+| 3 | Presses 1, then "Actually, I will not be home" | The latest answer wins. Offers the free slots and moves the visit |
+| 4 | "Come sometime after lunch, maybe" | Does not guess. Asks for an exact slot. Human if still unclear |
+| 5 | Asks for a full slot | Says it is full and offers free slots. The old slot is kept until the move works |
+| 6 | Reports a burning smell | Gives safety advice, stops the questions, urgent handoff |
+| 7 | "How much will the repair cost?" | Says it does not know, notes it for a human, continues the call |
+| 8 | "Do not call me again" | Saves the request and never dials again. A human settles the visit |
+
+Full conversations are in [results.md](results.md).
+
+## Databases
+
+### Why two databases
+
+- **PostgreSQL** holds data that is linked and must be exact. A visit belongs to a customer, a technician and a slot, and the database itself enforces the booking rules.
+- **MongoDB** holds call records. Each call has a different length and shape, is written once, and is read as one document.
+
+### No double booking
+
+```sql
+CREATE UNIQUE INDEX no_double_booking
+  ON visits (technician_id, visit_date, slot) WHERE status <> 'cancelled';
+```
+
+The code looks for a free slot first, but PostgreSQL has the final say. If two bookings reach the same technician slot together, the second is rejected and the agent tries another technician. The `schedule` table has the same unique rule.
+
+### SQL query: tomorrow's schedule by technician
+
+```sql
+SELECT t.name AS technician, s.slot, c.name AS customer, s.status, s.reason
+FROM schedule s
+JOIN technicians t ON t.id = s.technician_id
+JOIN visits v ON v.id = s.visit_id
+JOIN customers c ON c.id = v.customer_id
+WHERE s.visit_date = CURRENT_DATE + 1
+ORDER BY t.name, array_position(ARRAY['9-11', '11-1', '2-4', '4-6'], s.slot);
+```
+
+The full table schema is in [setup.sql](setup.sql).
+
+### MongoDB query: cases sent to a human
+
+```js
+db.calls.find({ sent_to_human: true })
+```
+
+Example of one saved document:
+
+```json
+{
+  "visit_id": 6,
+  "customer": "Rohit",
+  "transcript": [
+    "Agent: Hello Rohit. Press 1 to confirm tomorrow's visit, 2 to cancel, 3 to reschedule.",
+    "Customer: 1",
+    "Agent: Thank you for confirming.",
+    "Agent: Please tell me the appliance problem, a landmark near you, and your preferred time.",
+    "Customer: There is a burning smell from the geyser",
+    "Agent: This may be unsafe. If you can do it safely, switch it off and unplug it. Our team will contact you urgently."
+  ],
+  "details": { "problem": "There is a burning smell from the geyser", "landmark": null },
+  "decision": "human",
+  "reason": "URGENT: There is a burning smell from the geyser",
+  "callback": null,
+  "sent_to_human": true
+}
+```
+
+## RAG
+
+Each entry in `faq.txt` is stored in ChromaDB as a vector. For a question, the 3 closest entries go to the LLM, which must answer only from them and say whether the answer was found. If it was not, the agent says so and passes the question to a human.
+
+## Structured output
+
+Every customer reply becomes this JSON:
+
+```json
+{
+  "intent": "ok",
+  "problem": "fridge not cooling",
+  "landmark": "near Shiv temple",
+  "slot": "9-11",
+  "question": null,
+  "urgent": false
+}
+```
+
+`slot` can also be `unclear`, so the model never has to guess a vague time. The 10 training examples in [finetune.jsonl](finetune.jsonl) use the same format.
+
+## Design choices
+
+- **Danger words are checked before the LLM**, so safety does not depend on the model.
+- **If the LLM fails, the visit goes to a human.** The system does not guess.
+- **Cases sent to a human keep their slot** until a person decides.
+- **The longest wait chooses first** from the free slots. These visits are marked `needs_call`, because nobody has phoned them yet.
+- **"Do not call me again" does not cancel the visit.** It only stops the calls.
+
+## LangSmith traces
+
+- **Success:** `python main.py`, shown as `all-10-calls`.
+- **Failed:** set `MODEL=google_genai:wrong-model`, then run `python main.py 1`. The model call fails and the visit goes to a human.
+
+## Limits
+
+- The phone is simulated. A real one would replace `phone.py` with Twilio or Exotel.
+- The agent speaks English, but understands Hindi and English replies.
+- Technician skills and travel time are not considered.
+- The human handoff is a saved list, not a live dashboard.
