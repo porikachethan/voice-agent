@@ -12,7 +12,6 @@ The phone is a text simulation and all data is mock data: 10 visits, 3 technicia
 |---|---|
 | Demo video (3 minutes) | ADD LINK |
 | LangSmith trace: success | ADD LINK |
-| LangSmith trace: failed | ADD LINK |
 | Results of the 8 test cases | [results.md](results.md) |
 | Integration design | [integration.md](integration.md) |
 | Fine-tuning samples | [finetune.jsonl](finetune.jsonl) |
