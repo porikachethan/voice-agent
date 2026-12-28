@@ -1,0 +1,9 @@
+langgraph
+langchain
+langchain-google-genai
+langchain-chroma
+chromadb
+langsmith
+psycopg[binary]
+pymongo
+python-dotenv

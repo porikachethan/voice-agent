@@ -1,0 +1,15 @@
+What are your working hours? Technicians visit from 9 AM to 6 PM, Monday to Saturday.
+
+Which appliances do you repair? Fridges, washing machines, ACs, microwaves and geysers.
+
+Is there a warranty? Repairs have a 30-day service warranty on the same fault.
+
+How can I pay? You can pay by UPI, card or cash after the visit.
+
+Do I need to be at home? Yes, an adult must be at home during the visit.
+
+What is the visit fee? The visit fee is Rs 299.
+
+What is the price of AC cleaning? AC cleaning is Rs 599.
+
+What is the price of washing machine cleaning? Washing machine drum cleaning is Rs 399.
